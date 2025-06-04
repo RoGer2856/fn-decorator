@@ -16,7 +16,7 @@ proc-macro2 = "1.0"
 syn = { version = "2.0", features = ["full"] }
 
 [dev-dependencies]
-tokio = { version = "1.28", features = ["full"] }
+tokio = { version = "1.45", features = ["full"] }
 
 [lib]
 proc-macro = true

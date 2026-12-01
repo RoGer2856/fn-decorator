@@ -232,11 +232,12 @@ fn use_decorator_impl(
 
     let mut item_impl: ImplItemFn = syn::parse_macro_input!(input);
     let ImplItemFn {
-        attrs: _decorated_fn_attrs,
         vis: decorated_fn_vis,
-        defaultness: _decorated_fn_defaultness,
         sig: decorated_fn_sig,
-        block: _decorated_fn_block,
+        attrs: _attrs,
+        modifiers: _modifiers,
+        block: _block,
+        ..
     } = item_impl.clone();
 
     let wrapper_fn_signature_output =

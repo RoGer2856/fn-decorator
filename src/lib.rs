@@ -309,7 +309,9 @@ fn use_decorator_impl(
     };
 
     let (closure_async, decorator_await) = if item_impl.sig.asyncness.is_some() {
-        (quote! { async }, quote! { .await })
+        // `move`, so the future owns the closure's arguments instead of borrowing them
+        // (borrowing fails for `Copy` arguments, which are not moved into the block).
+        (quote! { async move }, quote! { .await })
     } else {
         (quote! {}, quote! {})
     };

@@ -1,3 +1,4 @@
+mod async_copy_params;
 mod async_decorator;
 mod async_impl_member_decorator;
 mod async_impl_static_member_decorator;

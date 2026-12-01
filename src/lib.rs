@@ -17,10 +17,10 @@ fn read_exact_ident<'a>(
     input: &syn::parse::ParseStream,
 ) -> syn::Result<&'a str> {
     input.step(|cursor| {
-        if let Some((ident, rest)) = cursor.ident() {
-            if ident == ident_name {
-                return Ok((ident, rest));
-            }
+        if let Some((ident, rest)) = cursor.ident()
+            && ident == ident_name
+        {
+            return Ok((ident, rest));
         }
         Err(cursor.error(format!("expected `{ident_name}`")))
     })?;

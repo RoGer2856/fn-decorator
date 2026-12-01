@@ -8,7 +8,7 @@ use syn::{
     bracketed, parenthesized,
     parse::{discouraged::Speculative, Parse},
     punctuated::Punctuated,
-    Expr, FnArg, ImplItemFn, Pat, Path, Token,
+    Expr, FnArg, ImplItemFn, Pat, PatIdent, Path, Token,
 };
 
 fn read_exact_ident<'a>(
@@ -258,6 +258,29 @@ fn use_decorator_impl(
     let new_fn_name = wrapper_fn_signature_without_output.ident.to_string();
     let new_fn_ident = Ident::new(&(new_fn_name + "_fn_decorator_original"), Span::call_site());
     item_impl.sig.ident = new_fn_ident.clone();
+
+    // The wrapper's parameters are forwarded to the original function as expressions, so they
+    // must be plain identifiers. `mut x`/`ref x` become `x`, and patterns such as `_` or `(a, b)`
+    // get a generated name. The original function keeps its patterns.
+    for (index, param) in wrapper_fn_signature_without_output
+        .inputs
+        .iter_mut()
+        .enumerate()
+    {
+        if let FnArg::Typed(pat_type) = param {
+            let ident = match &*pat_type.pat {
+                Pat::Ident(pat_ident) => pat_ident.ident.clone(),
+                _ => Ident::new(&format!("__fn_decorator_arg{index}"), Span::call_site()),
+            };
+            *pat_type.pat = Pat::Ident(PatIdent {
+                attrs: Vec::new(),
+                by_ref: None,
+                mutability: None,
+                ident,
+                subpat: None,
+            });
+        }
+    }
 
     let fn_param_names: Punctuated<DecoratedFnArgName, Token![,]> =
         wrapper_fn_signature_without_output

@@ -3,12 +3,13 @@
 
 use proc_macro::TokenStream;
 use proc_macro2::{Ident, Span, TokenStream as TokenStream2};
-use quote::{quote, ToTokens};
+use quote::{ToTokens, quote};
 use syn::{
-    bracketed, parenthesized,
-    parse::{discouraged::Speculative, Parse},
+    Expr, FnArg, ImplItemFn, Pat, PatIdent, Path, Token, bracketed,
+    ext::IdentExt,
+    parenthesized,
+    parse::{Parse, discouraged::Speculative},
     punctuated::Punctuated,
-    Expr, FnArg, ImplItemFn, Pat, PatIdent, Path, Token,
 };
 
 fn read_exact_ident<'a>(
@@ -55,7 +56,7 @@ impl Parse for ParameterName {
     fn parse(input: syn::parse::ParseStream) -> syn::Result<Self> {
         Ok(Self(input.step(|cursor| {
             if let Some((ident, rest)) = cursor.ident() {
-                Ok((ident.to_string(), rest))
+                Ok((ident.unraw().to_string(), rest))
             } else {
                 Err(cursor.error("expected identifier"))
             }
@@ -208,14 +209,14 @@ impl Parse for UseDecoratorArg {
 
 enum DecoratedFnArgName {
     Receiver,
-    Pat(Pat),
+    Ident(Ident),
 }
 
 impl ToTokens for DecoratedFnArgName {
     fn to_tokens(&self, tokens: &mut TokenStream2) {
         match self {
             DecoratedFnArgName::Receiver => tokens.extend(quote! { self }),
-            DecoratedFnArgName::Pat(p) => tokens.extend(quote! { #p }),
+            DecoratedFnArgName::Ident(ident) => tokens.extend(quote! { #ident }),
         }
     }
 }
@@ -288,7 +289,10 @@ fn use_decorator_impl(
             .iter()
             .map(|param| match param {
                 FnArg::Receiver(_) => DecoratedFnArgName::Receiver,
-                FnArg::Typed(p) => DecoratedFnArgName::Pat(*p.pat.clone()),
+                FnArg::Typed(p) => match &*p.pat {
+                    Pat::Ident(pat_ident) => DecoratedFnArgName::Ident(pat_ident.ident.clone()),
+                    _ => unreachable!("wrapper parameters are simplified to identifiers above"),
+                },
             })
             .collect();
 
@@ -315,9 +319,9 @@ fn use_decorator_impl(
             .iter()
             .map(|param_name| match param_name {
                 DecoratedFnArgName::Receiver => Ident::new("_self", Span::call_site()),
-                DecoratedFnArgName::Pat(pat) => {
-                    Ident::new(&pat.to_token_stream().to_string(), Span::call_site())
-                }
+                // Reuse the identifier itself: rebuilding it from its text panics for raw
+                // identifiers such as `r#type`.
+                DecoratedFnArgName::Ident(ident) => ident.clone(),
             })
             .collect();
 
@@ -325,7 +329,7 @@ fn use_decorator_impl(
             ParametersOverride::Hide(hide_parameters_list) => fn_param_names
                 .iter()
                 .filter(|param_name| {
-                    let ident_str = param_name.to_string();
+                    let ident_str = param_name.unraw().to_string();
                     if ident_str == "_self" {
                         !hide_parameters_list.0.contains(&"self".to_string())
                     } else {
@@ -336,7 +340,7 @@ fn use_decorator_impl(
             ParametersOverride::Exact(exact_parameters_list) => fn_param_names
                 .iter()
                 .filter(|param_name| {
-                    let ident_str = param_name.to_string();
+                    let ident_str = param_name.unraw().to_string();
                     if ident_str == "_self" {
                         exact_parameters_list.0.contains(&"self".to_string())
                     } else {
